@@ -1,0 +1,20 @@
+{
+    "name": "dmjohnson/hyperfocus",
+    "description": "APIs and UIs sharing the same controller code, with a focus on hypertext-driven applications",
+    "type": "library",
+    "require": {
+        "psr/http-message": "^2.0"
+    },
+    "require-dev": {
+        "guzzlehttp/guzzle": "^7.11",
+        "slim/slim": "^4.15",
+        "slim/psr7": "^1.8",
+        "twig/twig": "^3.27",
+        "slim/twig-view": "^3.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "DMJohnson\\Hyperfocus\\": "src/"
+        }
+    }
+}
