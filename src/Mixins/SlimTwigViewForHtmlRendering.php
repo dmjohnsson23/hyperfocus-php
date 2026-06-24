@@ -14,12 +14,13 @@ trait SlimTwigViewForHtmlRendering{
 
     protected Twig $twigView;
 
-    protected function getTwigEnvironment(){
+    protected function createTwigEnvironment(){
         $this->twigView = Twig::fromRequest($this->request);
         return $this->twigView->getEnvironment();
     }
 
     protected function renderHtml(): ResponseInterface{
+        $this->getTwigEnvironment();
         return $this->twigView->render(
             $this->response,
             $this->getTemplateName(),
@@ -31,10 +32,11 @@ trait SlimTwigViewForHtmlRendering{
     }
 
     protected function renderErrorHtml(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
+        $this->getTwigEnvironment();
         $this->setStatus($statusCode);
         return $this->twigView->render(
             $this->response,
-            $this->getErrorTemplateName(),
+            $this->getErrorTemplateName($statusCode),
             [
                 'status_code'=>$statusCode,
                 'message'=>$message,

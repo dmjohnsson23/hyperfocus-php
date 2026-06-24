@@ -14,7 +14,8 @@
     },
     "autoload": {
         "psr-4": {
-            "DMJohnson\\Hyperfocus\\": "src/"
+            "DMJohnson\\Hyperfocus\\": "src/",
+            "Example\\": "example/src/"
         }
     }
 }

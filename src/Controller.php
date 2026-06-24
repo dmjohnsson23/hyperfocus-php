@@ -97,22 +97,25 @@ abstract class Controller{
             $this->setContentType($this->defaultContentType);
             return;
         }
-        $header = preg_grep('/^([-+_a-zA-Z0-9]+|\*)\/([-+_a-zA-Z0-9]+|\*)(?:;q=(\d?\.?\d{0,3}))?$/', $header);
         $prioritized = [];
         foreach ($header as $index=>$type){
+            if (!preg_match('/^([-+_a-zA-Z0-9]+|\*)\/([-+_a-zA-Z0-9]+|\*)(?:;q=(\d?\.?\d{0,3}))?$/', $type, $match)){
+                continue;
+            }
             $prioritized[]=[
                 // 0: Explicity q value
-                isset($type[3]) ? floatval($type[3]) : 1,
+                isset($match[3]) ? floatval($match[3]) : 1,
                 // 1: Specificity
                 $type[2] === '*'
-                    ? ($type[1] === '*' ? 0 : 1)
+                    ? ($match[1] === '*' ? 0 : 1)
                     : 2,
                 // 2: $index (to preserve existing ordering otherwise)
                 $index,
                 // 3: Convert to regex pattern
                 '/^'.
-                ($type[1] === '*' ? '[-+_a-zA-Z0-9]+' : $type[1]).
-                ($type[2] === '*' ? '[-+_a-zA-Z0-9]+' : $type[2]).
+                ($match[1] === '*' ? '[-+_a-zA-Z0-9]+' : $match[1]).
+                '\/'.
+                ($match[2] === '*' ? '[-+_a-zA-Z0-9]+' : $match[2]).
                 '$/'
             ];
         }

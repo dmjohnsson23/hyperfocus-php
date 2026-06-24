@@ -39,15 +39,24 @@ trait TwigForHtmlRendering{
     /**
      * Implement this methods to return the Twig environment to use for Twig rendering.
      * 
-     * This method will be called only once on initializing the controller, and the result will be saved to `static::$twig`.
+     * This method will be called to initialize the environment the first time `getTwigEnvironment()` is called.
      * 
      * @return Environment
      */
-    protected abstract function getTwigEnvironment();
+    protected abstract function createTwigEnvironment();
+
+    /** 
+     * Get the current twig environment, creating it if needed.
+     * 
+     * @return Environment
+     */
+    protected function getTwigEnvironment(){
+        if (empty($this->twig)) $this->twig = $this->createTwigEnvironment();
+        return $this->twig;
+    }
 
     protected function initHtmlRenderingMixin(){
         $this->templateData = [];
-        if (empty($this->twig)) $this->twig = $this->getTwigEnvironment();
     }
 
     /**
@@ -65,7 +74,7 @@ trait TwigForHtmlRendering{
     }
 
     protected function renderHtml(): ResponseInterface{
-        $this->setBody($this->twig->render(
+        $this->setBody($this->getTwigEnvironment()->render(
             $this->getTemplateName(),
             [
                 'resource'=>$this->resource,
@@ -77,7 +86,7 @@ trait TwigForHtmlRendering{
 
     protected function renderErrorHtml(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
         $this->setStatus($statusCode);
-        $this->setBody($this->twig->render(
+        $this->setBody($this->getTwigEnvironment()->render(
             $this->getErrorTemplateName($statusCode),
             [
                 'status_code'=>$statusCode,
