@@ -6,6 +6,7 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Throwable;
 
 /**
  * Base class for controllers
@@ -14,6 +15,8 @@ abstract class Controller{
     protected ServerRequestInterface $request;
     protected ResponseInterface $response;
     protected Resource $resource;
+    /** Random extra data we need to hang onto */
+    protected array $extra;
 
     /**
      * The default content type to be used when the client does not specify.
@@ -25,8 +28,8 @@ abstract class Controller{
      * Lookup table of rendering method to be used for each content type.
      */
     protected array $contentTypeRoutes = [
-        'text/html' => ['renderHtml', 'renderErrorHtml'],
-        'application/json' => ['renderJson', 'renderErrorJson'],
+        'text/html' => 'renderHtml',
+        'application/json' => 'renderJson',
     ];
     /**
      * The selected content type. 
@@ -40,18 +43,41 @@ abstract class Controller{
     protected function initRoutingMixin(){}
     protected function preExecRoutingMixin(){}
     protected function postExecRoutingMixin(){}
+    protected function processExceptionRoutingMixin(Throwable $exception){return null;}
     protected function initHtmlRenderingMixin(){}
     protected function preExecHtmlRenderingMixin(){}
     protected function postExecHtmlRenderingMixin(){}
+    protected function processExceptionHtmlRenderingMixin(Throwable $exception){return null;}
     protected function initPsr7Mixin(){}
     protected function preExecPsr7Mixin(){}
     protected function postExecPsr7Mixin(){}
+    protected function processExceptionPsr7Mixin(Throwable $exception){return null;}
 
     public function __construct(){
         $this->resource = new Resource();
+        $this->extra = [];
         $this->initRoutingMixin();
         $this->initHtmlRenderingMixin();
         $this->initPsr7Mixin();
+    }
+
+    /** 
+     * Setup function called at the beginning of `execute()`.
+     */
+    protected function preExec(){
+        $this->selectContentType();
+        $this->preExecPsr7Mixin();
+        $this->preExecRoutingMixin();
+        $this->preExecHtmlRenderingMixin();
+    }
+
+    /**
+     * Cleanup function called at the end of `execute()`.
+     */
+    protected function postExec(){
+        $this->postExecPsr7Mixin();
+        $this->postExecRoutingMixin();
+        $this->postExecHtmlRenderingMixin();
     }
 
     /**
@@ -63,22 +89,24 @@ abstract class Controller{
      */
     public function execute(...$args): ResponseInterface{
         try{
-            $this->selectContentType();
-            $this->preExecPsr7Mixin();
-            $this->preExecRoutingMixin();
-            $this->preExecHtmlRenderingMixin();
+            $this->preExec();
             $this->process(...$args);
-            $this->postExecPsr7Mixin();
-            $this->postExecRoutingMixin();
-            $this->postExecHtmlRenderingMixin();
             return $this->render();
         }
-        catch (HttpEncodableException $e){
-            return $this->renderError($e->getCode(), $e->getMessage(), "$e");
-        }
         catch (Exception $e){
-            return $this->renderError(500, 'An unknown error occurred', "$e");
+            [$code, $extra] = $this->processException($e);
+            return $this->delegateToError($code, $extra);
         }
+        finally{
+            $this->postExec();
+        }
+    }
+
+    /**
+     * Ensure there is a response object
+     */
+    protected function ensureResponse($statusCode = 200, $reason = ''){
+        if (!isset($this->response)) $this->response = $this->getResponseFactory()->createResponse($statusCode, $reason);
     }
 
     /**
@@ -87,6 +115,38 @@ abstract class Controller{
      * This is the main function that will be overridden per controller.
      */
     abstract protected function process();
+
+    /**
+     * Process a PHP error or exception.
+     * 
+     * @return array{int,array<string,mixed>} The http status code to use, and any extra data to pass
+     */
+    protected function processException(Throwable $exception):array{
+        if ($exception instanceof HttpEncodableException){
+            return [
+                $exception->getCode(), 
+                [
+                    'message'=>$exception->getMessage(), 
+                    'exception'=>$exception, 
+                    'exception_type'=>get_class($exception)
+                ]
+            ];
+        }
+        $result = $this->processExceptionRoutingMixin($exception);
+        if (isset($result)) return $result;
+        $result = $this->processExceptionHtmlRenderingMixin($exception);
+        if (isset($result)) return $result;
+        $result = $this->processExceptionPsr7Mixin($exception);
+        if (isset($result)) return $result;
+        return [
+            500, 
+            [
+                'message'=>'An unknown error occurred', 
+                'exception'=>$exception, 
+                'exception_type'=>get_class($exception)
+            ]
+        ];
+    }
 
     /**
      * Use the Accept header to choose the content type
@@ -138,24 +198,27 @@ abstract class Controller{
      */
     protected function render(): ResponseInterface{
         if (!isset($this->selectedContentType)) $this->setContentType($this->defaultContentType);
-        [$renderFunction, $errorFunction] = $this->contentTypeRoutes[$this->selectedContentType];
+        $renderFunction = $this->contentTypeRoutes[$this->selectedContentType];
         return $this->$renderFunction();
     }
 
     /**
-     * Render an error, delegating to the appropriate render function
+     * Process and render an error, delegating to the appropriate error controller
      */
-    protected function renderError(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
-        if (!isset($this->selectedContentType)) $this->setContentType($this->defaultContentType);
-        [$renderFunction, $errorFunction] = $this->contentTypeRoutes[$this->selectedContentType];
-        return $this->$errorFunction($statusCode, $message, $debug);
+    protected function delegateToError(int $statusCode, array $extra=[]): ResponseInterface{
+        $controller = $this->getErrorController($statusCode, $extra);
+        $controller->ensureResponse($statusCode);
+        $controller->request = $this->request;
+        $controller->addExtraData($extra);
+        $controller->addExtraDataValue('status_code', $statusCode);
+        return $controller->execute();
     }
 
     /**
      * Render the resource as HTML
      */
     protected function renderHtml(): ResponseInterface{
-        return $this->renderErrorHtml(406, 'This endpoint does not support HTML output');
+        return $this->delegateToError(406, ['message'=>'This endpoint does not support HTML output']);
     }
 
     /**
@@ -169,34 +232,7 @@ abstract class Controller{
      * Render the resource as JSON
      */
     protected function renderJson(): ResponseInterface{
-        return $this->renderErrorJson(406, 'This endpoint does not support JSON output');
-    }
-
-    /**
-     * Render and error as HTML
-     */
-    protected function renderErrorHtml(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
-        $this->setStatus($statusCode);
-        $this->setBody('<!doctype html><head></head><body><p class="error">'.htmlspecialchars($message).'</p></body></html>');
-        return $this->response;
-    }
-
-    /**
-     * Render and error as partial HTML
-     */
-    protected function renderErrorHtmlPartial(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
-        $this->setStatus($statusCode);
-        $this->setBody('<p class="error">'.htmlspecialchars($message).'</p>');
-        return $this->response;
-    }
-
-    /**
-     * Render and error as JSON
-     */
-    protected function renderErrorJson(int $statusCode, string $message, ?string $debug=null): ResponseInterface{
-        $this->setStatus($statusCode);
-        $this->setBody(['message'=>$message]);
-        return $this->response;
+        return $this->delegateToError(406, ['message'=>'This endpoint does not support JSON output']);
     }
 
     /**
@@ -239,4 +275,25 @@ abstract class Controller{
      * Get a PSR17 stream factory
      */
     abstract protected function getStreamFactory(): StreamFactoryInterface;
+
+    /**
+     * Get the alternate controller that should be used
+     */
+    abstract protected function getErrorController(int $statusCode, array $extra=[]): Controller;
+
+    /**
+     * Add extra data which is not intended to be part of the resource, but may be needed elsewhere in the controller, 
+     * or in any templates which will be rendered.
+     */
+    protected function addExtraData(array $data){
+        $this->extra = array_merge($this->extra, $data);
+    }
+
+    /**
+     * Add extra data which is not intended to be part of the resource, but may be needed elsewhere in the controller, 
+     * or in any templates which will be rendered.
+     */
+    protected function addExtraDataValue(string $key, $value){
+        $this->extra[$key] = $value;
+    }
 }

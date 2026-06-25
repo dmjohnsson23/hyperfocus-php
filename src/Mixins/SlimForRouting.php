@@ -2,6 +2,8 @@
 namespace DMJohnson\Hyperfocus\Mixins;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Slim\Exception\HttpException;
+use Throwable;
 
 /**
  * This trait allows using the controller as a Slim route controller.
@@ -30,5 +32,21 @@ trait SlimForRouting{
         $this->response = $response;
         $this->args = $args;
         return $this->execute();
+    }
+
+    public function processExceptionRoutingMixin(Throwable $exception){
+        if ($exception instanceof HttpException){
+            return [
+                $exception->getCode(), 
+                [
+                    'message'=>$exception->getMessage(), 
+                    'description'=>$exception->getDescription(),
+                    'title'=>$exception->getTitle(),
+                    'exception'=>$exception, 
+                    'exception_type'=>get_class($exception)
+                ]
+            ];
+        }
+        return null;
     }
 }

@@ -5,6 +5,15 @@
 <body>
     <h1>Error {{ status_code }}</h1>
     <p>{{ message }}</p>
-    <pre>{{ debug }}</pre>
+    <pre>{{ exception }}</pre>
+
+    <aside>
+        <h1>The following variables are defined in this context:</h1>
+        <ol>
+            {% for key, value in _context  %}
+            <li>{{ key }}</li>
+            {% endfor %}
+        </ol>
+    </aside>
 </body>
 </html>

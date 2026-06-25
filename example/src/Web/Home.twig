@@ -3,8 +3,17 @@
 <head>
 </head>
 <body>
-    <h1>Home Page</h1>
+    <h1>{{ title }}</h1>
     <p>{{ resource.data.message }}</p>
-    <p>Tip: now try fetching this page with "Accept: application/json"</p>
+    <p>{{ tip }}</p>
+
+    <aside>
+        <h1>The following variables are defined in this context:</h1>
+        <ol>
+            {% for key, value in _context  %}
+            <li>{{ key }}</li>
+            {% endfor %}
+        </ol>
+    </aside>
 </body>
 </html>
