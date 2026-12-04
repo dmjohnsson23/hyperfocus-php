@@ -1,4 +1,5 @@
 <?php
+// Run this example using `php -S localhost:8888` while in this folder
 require __DIR__ . '/../../vendor/autoload.php';
 
 use Example\ErrorController;

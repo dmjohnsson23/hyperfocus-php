@@ -1,6 +1,7 @@
 <?php
 namespace Example;
 
+use DMJohnson\Hyperfocus\Mixins\GenericJsonErrorSupplement;
 use DMJohnson\Hyperfocus\Mixins\SlimErrorHandler;
 use Override;
 
@@ -9,6 +10,7 @@ use Override;
  */
 class ErrorController extends Controller{
     use SlimErrorHandler;
+    use GenericJsonErrorSupplement;
     
     #[Override]
     protected function getTemplateName(){

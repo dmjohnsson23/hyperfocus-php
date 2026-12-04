@@ -253,7 +253,7 @@ abstract class Controller{
     }
 
     /**
-     * Function to add the content body to a response using the available utilities for you PSR7 implementation.
+     * Function to add the content body to a response using the available utilities for your PSR7 implementation.
      * 
      * @param mixed $body The body to send. May be a string, JSON-encodable object, or whatever else you may want to use.
      */

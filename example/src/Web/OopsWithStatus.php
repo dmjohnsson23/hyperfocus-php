@@ -8,6 +8,6 @@ use Override;
 class OopsWithStatus extends Controller{
     #[Override]
     protected function process(){
-        throw new HttpEncodableException('This is an example error that allows setting the status', 403);
+        throw new HttpEncodableException('Hyperfocus has its own HTTP exceptions too!', 403);
     }
 }
