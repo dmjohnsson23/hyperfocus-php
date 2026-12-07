@@ -32,7 +32,20 @@ abstract class Controller{
         'application/json' => 'renderJson',
     ];
     /**
-     * The selected content type. 
+     * Lookup table of the method used to handle errors for each content type.
+     *
+     * Keys should match `$contentTypeRoutes`. Each method receives the HTTP status code and the extra error data. The
+     * defaults hand off to the error controller, but a controller may override them to handle errors itself. For
+     * example, re-rendering a form with validation errors for HTML, while still returning plain errors for JSON.
+     *
+     * Content types not listed here always use the error controller.
+     */
+    protected array $contentTypeErrorRoutes = [
+        'text/html' => 'renderHtmlError',
+        'application/json' => 'renderJsonError',
+    ];
+    /**
+     * The selected content type.
      * 
      * Prefer using `setContentType` to changing this value manually. This keeps it in sync with the content-type 
      * header in the response.
@@ -52,6 +65,8 @@ abstract class Controller{
     protected function preExecPsr7Mixin(){}
     protected function postExecPsr7Mixin(){}
     protected function processExceptionPsr7Mixin(Throwable $exception){return null;}
+    /** Called when delegating to another controller, to copy over any routing state (e.g. route arguments) */
+    protected function delegateRoutingMixin(Controller $target){}
 
     public function __construct(){
         $this->resource = new Resource();
@@ -95,7 +110,7 @@ abstract class Controller{
         }
         catch (Exception $e){
             [$code, $extra] = $this->processException($e);
-            return $this->delegateToError($code, $extra);
+            return $this->renderError($code, $extra);
         }
         finally{
             $this->postExec();
@@ -124,9 +139,10 @@ abstract class Controller{
     protected function processException(Throwable $exception):array{
         if ($exception instanceof HttpEncodableException){
             return [
-                $exception->getCode(), 
+                $exception->getCode(),
                 [
-                    'message'=>$exception->getMessage(), 
+                    ...$exception->extra,
+                    'message'=>$exception->getMessage(),
                     'exception'=>$exception, 
                     'exception_type'=>get_class($exception)
                 ]
@@ -203,12 +219,41 @@ abstract class Controller{
     }
 
     /**
+     * Render an error, using the handler for the selected content type.
+     *
+     * @see $contentTypeErrorRoutes
+     */
+    protected function renderError(int $statusCode, array $extra=[]): ResponseInterface{
+        // The content type may not be selected if the failure was in content negotiation itself
+        $errorFunction = isset($this->selectedContentType)
+            ? ($this->contentTypeErrorRoutes[$this->selectedContentType] ?? null)
+            : null;
+        if ($errorFunction === null) return $this->delegateToError($statusCode, $extra);
+        return $this->$errorFunction($statusCode, $extra);
+    }
+
+    /**
      * Process and render an error, delegating to the appropriate error controller
      */
     protected function delegateToError(int $statusCode, array $extra=[]): ResponseInterface{
-        $controller = $this->getErrorController($statusCode, $extra);
+        return $this->delegateTo($this->getErrorController($statusCode, $extra), $statusCode, $extra);
+    }
+
+    /**
+     * Hand the request off to another controller, which will produce the response.
+     *
+     * The other controller receives the request, any routing state (such as route arguments), and the extra data. It
+     * runs fully (including content negotiation), so it's free to render however it wants. For example, a form
+     * controller can decide whether to produce a full page or a partial.
+     *
+     * @param Controller $controller The controller to delegate to
+     * @param int $statusCode The status code the response should have
+     * @param array<string,mixed> $extra Extra data to pass to the other controller
+     */
+    protected function delegateTo(Controller $controller, int $statusCode, array $extra=[]): ResponseInterface{
         $controller->ensureResponse($statusCode);
         $controller->request = $this->request;
+        $this->delegateRoutingMixin($controller);
         $controller->addExtraData($extra);
         $controller->addExtraDataValue('status_code', $statusCode);
         return $controller->execute();
@@ -236,6 +281,20 @@ abstract class Controller{
     }
 
     /**
+     * Render an error as HTML. By default, delegates to the error controller.
+     */
+    protected function renderHtmlError(int $statusCode, array $extra=[]): ResponseInterface{
+        return $this->delegateToError($statusCode, $extra);
+    }
+
+    /**
+     * Render an error as JSON. By default, delegates to the error controller.
+     */
+    protected function renderJsonError(int $statusCode, array $extra=[]): ResponseInterface{
+        return $this->delegateToError($statusCode, $extra);
+    }
+
+    /**
      * Set the HTTP status code
      */
     protected function setStatus(int $status, string $reason=''){
@@ -258,6 +317,32 @@ abstract class Controller{
      * @param mixed $body The body to send. May be a string, JSON-encodable object, or whatever else you may want to use.
      */
     abstract protected function setBody($body);
+
+    /**
+     * Function to add the header and status code for a redirect.
+     * 
+     * @param string $url The URL to redirect to
+    * @param bool $preserveBody Determine whether to use a body-preserving code like 308 or 307, or a non-preserving 
+    * code like 301 or 303.
+    * @param bool $isPermanent Determines whether to use a permanent code like 308 or 301, or a temporary code like
+    * 307 or 303.
+     */
+    protected function setRedirect($url, $preserveBody=false, $isPermanent=false){
+        if ($preserveBody && $isPermanent){
+            $responseCode = 308;
+        }
+        elseif ($preserveBody){
+            $responseCode = 307;
+        }
+        elseif ($isPermanent){
+            $responseCode = 301;
+        }
+        else{
+            $responseCode = 303;
+        }
+        $this->response = $this->response->withHeader('Location', $url);
+        $this->response = $this->response->withStatus($responseCode);
+    }
 
     /**
      * Function to encode JSON payloads to a string

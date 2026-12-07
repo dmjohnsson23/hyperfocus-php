@@ -1,0 +1,12 @@
+{% extends 'Web/Templates/Layout.twig' %}
+{% block content %}
+    {# The same template works for the first render and for re-renders after a rejected submission #}
+    <form method='post'>
+        <label for='name'>Name:</label>
+        <input type='text' name='name' id='name' value='{{resource.data.name|default('')}}'/>
+        {% if resource.errors.name is defined %}<span class='error'>{{resource.errors.name}}</span>{% endif %}
+        <button type='submit'>Submit</button>
+    </form>
+
+    <a rel='index' href='{{resource.links['index']}}'>Back to Index</a>
+{% endblock %}

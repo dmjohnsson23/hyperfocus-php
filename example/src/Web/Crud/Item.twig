@@ -1,0 +1,11 @@
+{% extends 'Web/Templates/Layout.twig' %}
+{% block content %}
+    <dl>
+        <dt>Name:</dt>
+        <dd>{{resource.data.name}}</dd>
+    </dl>
+    {% if resource.links['edit-form'] is defined %}
+        <a rel='edit-form' href='{{resource.links['edit-form']}}'>Edit</a>
+    {% endif %}
+    <a rel='index' href='{{resource.links['index']}}'>Back to Index</a>
+{% endblock %}

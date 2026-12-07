@@ -1,0 +1,13 @@
+{% extends 'Web/Templates/Layout.twig' %}
+{% block content %}
+    <p>Here are all the cruddy things in a nice list:</p>
+    <ul>
+        {% for item in resource.data %}
+            <li><a href='{{item.id}}' rel='item'>{{item.data.name}}</a></li>
+        {% endfor %}
+    </ul>
+
+    {% if resource.links['create-form'] is defined %}
+        <a rel='create-form' href='{{resource.links['create-form']}}'>Create New</a>
+    {% endif %}
+{% endblock %}

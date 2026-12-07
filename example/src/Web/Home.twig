@@ -1,19 +1,5 @@
-<!doctype html>
-<html>
-<head>
-</head>
-<body>
-    <h1>{{ title }}</h1>
+{% extends 'Web/Templates/Layout.twig' %}
+{% block content %}
     <p>{{ resource.data.message }}</p>
     <p>{{ tip }}</p>
-
-    <aside>
-        <h1>The following variables are defined in this context:</h1>
-        <ol>
-            {% for key, value in _context  %}
-            <li>{{ key }}</li>
-            {% endfor %}
-        </ol>
-    </aside>
-</body>
-</html>
+{% endblock %}

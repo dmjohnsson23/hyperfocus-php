@@ -1,5 +1,6 @@
 <?php
 namespace DMJohnson\Hyperfocus\Mixins;
+use DMJohnson\Hyperfocus\Controller;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Exception\HttpException;
@@ -32,6 +33,11 @@ trait SlimForRouting{
         $this->response = $response;
         $this->args = $args;
         return $this->execute();
+    }
+
+    protected function delegateRoutingMixin(Controller $target){
+        // So that e.g. `/thing/{id}` still works when delegating to another controller
+        if (property_exists($target, 'args')) $target->args = $this->args;
     }
 
     public function processExceptionRoutingMixin(Throwable $exception){
